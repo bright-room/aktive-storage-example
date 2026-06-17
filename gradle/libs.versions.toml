@@ -1,0 +1,23 @@
+[versions]
+kotlin = "2.4.0"
+coroutines = "1.11.0"
+kotlinx-io = "0.9.0"
+aktive-storage = "0.0.2"
+aws = "1.6.91"
+h2 = "2.4.240"
+postgresql = "42.7.11"
+
+[libraries]
+aktive-bom = { module = "net.bright-room.aktive-storage:bom", version.ref = "aktive-storage" }
+aktive-core = { module = "net.bright-room.aktive-storage:core" }
+aktive-fs = { module = "net.bright-room.aktive-storage:storage-fs" }
+aktive-s3 = { module = "net.bright-room.aktive-storage:storage-s3" }
+aktive-exposed = { module = "net.bright-room.aktive-storage:metadata-exposed-jdbc" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+kotlinx-io-core = { module = "org.jetbrains.kotlinx:kotlinx-io-core", version.ref = "kotlinx-io" }
+aws-s3 = { module = "aws.sdk.kotlin:s3", version.ref = "aws" }
+h2 = { module = "com.h2database:h2", version.ref = "h2" }
+postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
