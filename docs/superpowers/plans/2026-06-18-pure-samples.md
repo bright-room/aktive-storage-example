@@ -301,6 +301,9 @@ application {
 
 Create `pure/lifecycle/src/main/kotlin/net/brightroom/aktivestorage/example/lifecycle/Main.kt`:
 
+> **0.0.2 制約:** 公開版 0.0.2 には `reclaimUnattached` / `purgeRecord` が無い。`detach(purgeBlob)`
+> の削除セマンティクスと、`attachments` + `detach` による手動一括クリーンアップで表現する。
+
 ```kotlin
 package net.brightroom.aktivestorage.example.lifecycle
 
@@ -313,8 +316,6 @@ import net.brightroom.aktivestorage.RecordRef
 import net.brightroom.aktivestorage.metadata.exposed.ExposedMetadataStore
 import net.brightroom.aktivestorage.storage.fs.FilesystemStorageService
 import org.jetbrains.exposed.v1.jdbc.Database
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 
 fun main() = runBlocking {
     val metadata =
@@ -330,25 +331,31 @@ fun main() = runBlocking {
 
     val record = RecordRef("User", "1")
 
-    // 1) detach(purgeBlob=true): 実体と Blob 行が消える -> blobOf は null
+    // 1) detach(purgeBlob=true): 添付も実体(Blob)も削除 -> blobOf は null
     val a1 = storage.attach(record, "avatar", ContentSource.ofBytes("a.png", "image/png", "one".encodeToByteArray()))
     storage.detach(a1, purgeBlob = true)
-    println("[1] after purge detach: blobOf=${storage.blobOf(a1)}")
+    println("[1] detach(purgeBlob=true): blobOf=${storage.blobOf(a1)}")
 
-    // 2) detach(purgeBlob=false): Blob を残すと孤立 -> reclaimUnattached で回収される
+    // 2) detach(purgeBlob=false): 添付は外れるが Blob は残る(孤立) -> blobOf はまだ取得できる
     val a2 = storage.attach(record, "cover", ContentSource.ofBytes("c.png", "image/png", "two".encodeToByteArray()))
     storage.detach(a2, purgeBlob = false)
-    val reclaimed = storage.reclaimUnattached(Clock.System.now() + 1.minutes)
-    println("[2] reclaimed orphan blobs=$reclaimed, blobOf=${storage.blobOf(a2)}")
-
-    // 3) purgeRecord: レコードの全添付を一括削除
-    val a3 = storage.attach(record, "avatar", ContentSource.ofBytes("a.png", "image/png", "x".encodeToByteArray()))
-    val a4 = storage.attach(record, "documents", ContentSource.ofBytes("d.txt", "text/plain", "y".encodeToByteArray()))
-    storage.purgeRecord(record)
     println(
-        "[3] after purgeRecord: avatar=${storage.attachments(record, "avatar").size} " +
-            "documents=${storage.attachments(record, "documents").size} " +
-            "blobOf(a3)=${storage.blobOf(a3)} blobOf(a4)=${storage.blobOf(a4)}",
+        "[2] detach(purgeBlob=false): attachments(cover)=${storage.attachments(record, "cover").size}, " +
+            "blobKept=${storage.blobOf(a2) != null}",
+    )
+
+    // 3) レコードの全添付を手動で一括クリーンアップ（attachments を回して detach）
+    storage.attach(record, "avatar", ContentSource.ofBytes("a.png", "image/png", "x".encodeToByteArray()))
+    storage.attach(record, "documents", ContentSource.ofBytes("d1.txt", "text/plain", "y".encodeToByteArray()))
+    storage.attach(record, "documents", ContentSource.ofBytes("d2.txt", "text/plain", "z".encodeToByteArray()))
+    for (name in listOf("avatar", "documents")) {
+        for (att in storage.attachments(record, name)) {
+            storage.detach(att, purgeBlob = true)
+        }
+    }
+    println(
+        "[3] manual purge: avatar=${storage.attachments(record, "avatar").size} " +
+            "documents=${storage.attachments(record, "documents").size}",
     )
 }
 ```
@@ -358,16 +365,16 @@ fun main() = runBlocking {
 Run: `./gradlew :pure:lifecycle:run -q`
 Expected:
 ```
-[1] after purge detach: blobOf=null
-[2] reclaimed orphan blobs=1, blobOf=null
-[3] after purgeRecord: avatar=0 documents=0 blobOf(a3)=null blobOf(a4)=null
+[1] detach(purgeBlob=true): blobOf=null
+[2] detach(purgeBlob=false): attachments(cover)=0, blobKept=true
+[3] manual purge: avatar=0 documents=0
 ```
 
 - [ ] **Step 4: コミット**
 
 ```bash
 git add pure/lifecycle
-git commit -m "feat: add lifecycle sample (detach / reclaim / purgeRecord)"
+git commit -m "feat: add lifecycle sample (detach purge semantics, 0.0.2)"
 ```
 
 ---

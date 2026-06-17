@@ -19,19 +19,24 @@
 
 ## 対象ライブラリ API（要点）
 
-`AktiveStorage` の主操作:
+`AktiveStorage` の主操作（**公開版 0.0.2 で利用可能なもの**）:
 
 - `attach(RecordRef, name, ContentSource)` → `Attachment`: レコード（例 `User#42`）の名前付き
   スロット（`avatar` 等）にバイト列を添付
 - `attachments(record, name)` / `blobOf(attachment)`: 取得
-- `detach(attachment, purgeBlob)`: 添付解除（`purgeBlob=true` で実体も削除）
-- `purgeRecord(record)`: レコードの全添付を削除
-- `reclaimUnattached(instant)` → `Int`: 猶予期間より古い孤立 Blob を回収（GC）
+- `detach(attachment, purgeBlob)`: 添付解除（`purgeBlob=true` で実体も削除、`false` で Blob を残す）
 - `signedReference(blob, duration)` → 署名付き期限トークン
 - `resolveForDelivery(token)` → `Delivery.Redirect`(S3=presigned) / `Delivery.Proxy`(FS=stream) / `null`
 
+コンストラクタ（0.0.2）: `AktiveStorage(StorageService, MetadataStore, ReferenceSigner, KeyGenerator, Clock)`
+（`KeyGenerator` / `Clock` は既定値あり）。
+
 差し替え可能なポート: `StorageService`(FS/S3)、`MetadataStore`(Exposed JDBC)、
-`ReferenceSigner`(HMAC)、`KeyGenerator`、`Checksum`(MD5)。
+`ReferenceSigner`(HMAC)、`KeyGenerator`。
+
+> **注意（バージョン差）:** `purgeRecord` / `reclaimUnattached`（孤立 Blob の GC）や `Checksum`
+> ポートは未リリースの開発版で追加されたもので、**公開版 0.0.2 には存在しない**。本サンプルは
+> 0.0.2 の範囲に限定する（lifecycle サンプルを参照）。
 
 ## 全体構成
 
@@ -114,13 +119,14 @@ presigned redirect 配信の本番想定構成。
 
 ### pure/lifecycle（FS + H2(mem)）
 
-削除・GC ライフサイクルを示す。
+`detach` の削除セマンティクスを示す（0.0.2 の範囲）。
 
-1. `attach` 後 `detach(purge=true)` → `blobOf` が `null` になることを確認
-2. 別の添付を `detach(purge=false)` で残し孤立 Blob を作る
-3. `reclaimUnattached(now + grace)` で孤立 Blob が回収される件数を出力
-4. 複数添付したレコードを `purgeRecord` で一括削除し、`attachments` が空・`blobOf` が `null`
-   になることを確認
+1. `attach` 後 `detach(purgeBlob=true)` → `blobOf` が `null`（実体も削除）
+2. 別の添付を `detach(purgeBlob=false)` → 添付は外れるが Blob は残る（孤立。`blobOf` はまだ取得可）
+3. レコードの全添付を `attachments` で列挙して `detach(purgeBlob=true)` を回し、手動で一括
+   クリーンアップ（`attachments` が空になることを確認）
+
+> `reclaimUnattached`（孤立 Blob の GC）と `purgeRecord` は 0.0.2 に無いため使わない。
 
 ### pure/multi-attachment（FS + H2(mem)）
 
